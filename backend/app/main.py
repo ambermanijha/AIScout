@@ -1,0 +1,53 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.db import sqlite as db
+from app.llm.client import check_ollama_ready
+from app.pipeline import run_pipeline
+from app.schemas import Event, PipelineRunResult
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.migrate()
+    check_ollama_ready()
+    yield
+
+
+app = FastAPI(title="AIScout", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.post("/pipeline/run", response_model=PipelineRunResult)
+def pipeline_run():
+    return run_pipeline()
+
+
+@app.get("/briefing", response_model=list[Event])
+def briefing(limit: int = 20, topic: str | None = None, min_faithfulness: float | None = None):
+    return db.get_events(limit=limit, only_unseen=True, topic=topic, min_faithfulness=min_faithfulness)
+
+
+@app.get("/events/{event_id}", response_model=Event)
+def get_event(event_id: str):
+    event = db.get_event(event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="event not found")
+    return event
+
+
+@app.post("/events/{event_id}/seen")
+def mark_seen(event_id: str):
+    event = db.get_event(event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="event not found")
+    db.mark_event_seen(event_id)
+    return {"ok": True}

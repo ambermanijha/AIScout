@@ -1,0 +1,12 @@
+.claude/
+__pycache__/
+*.pyc
+.venv/
+backend/.venv/
+backend/aiscout.db
+backend/.env
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+*.log
+.pytest_cache/

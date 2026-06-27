@@ -1,0 +1,10 @@
+{
+  "speech translation": 3.0,
+  "indic nlp": 3.0,
+  "asr": 2.5,
+  "tts": 2.0,
+  "agents": 2.0,
+  "llm evaluation": 2.0,
+  "rag": 1.5,
+  "_default": 1.0
+}
