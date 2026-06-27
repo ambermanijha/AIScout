@@ -1,4 +1,5 @@
 import json
+import uuid
 from pathlib import Path
 
 from app.config import settings
@@ -32,4 +33,5 @@ def run_ranker(events: list[Event]) -> list[Event]:
             event.interest_reason = "general AI research"
 
         db.insert_event(event)
+        db.log_eval(str(uuid.uuid4()), event.id, "interest_score", event.interest_score)
     return events

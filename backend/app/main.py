@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import settings
 from app.db import sqlite as db
 from app.db import vectors
 from app.llm.client import check_ollama_ready, embedding_dim
@@ -10,13 +12,28 @@ from app.pipeline import run_pipeline
 from app.qa.agentic_rag import answer_question
 from app.schemas import ChatRequest, ChatResponse, Event, EventDetail, Item, PipelineRunResult
 
+def _scheduled_pipeline_run():
+    try:
+        result = run_pipeline()
+        print(f"[scheduler] pipeline run: {result}")
+    except Exception as e:
+        print(f"[scheduler] pipeline run failed: {e}")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.migrate()
     check_ollama_ready()
     vectors.ensure_collection(embedding_dim())
+
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        _scheduled_pipeline_run, "interval", hours=settings.PIPELINE_INTERVAL_HOURS,
+        id="pipeline_run", replace_existing=True,
+    )
+    scheduler.start()
     yield
+    scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="AIScout", lifespan=lifespan)

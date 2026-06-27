@@ -1,5 +1,7 @@
 import BriefingFeed from "./components/BriefingFeed.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
+import EvalStrip from "./components/EvalStrip.jsx";
+import LeaderboardPanel from "./components/LeaderboardPanel.jsx";
 
 export default function App() {
   return (
@@ -10,7 +12,11 @@ export default function App() {
       </header>
       <main className="max-w-5xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6">
         <BriefingFeed />
-        <ChatPanel />
+        <div className="flex flex-col gap-6">
+          <ChatPanel />
+          <EvalStrip />
+          <LeaderboardPanel />
+        </div>
       </main>
     </div>
   );

@@ -55,6 +55,10 @@ cd backend
 .venv\Scripts\python.exe -m pytest -q
 ```
 
+On Windows, stop any locally running `uvicorn`/backend process before running tests — a
+concurrently running process that has the embedding model loaded can cause a file-lock
+conflict when pytest tries to load it too (see `tests/conftest.py` for details).
+
 ## Architecture
 
 See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the phase-by-phase build log.

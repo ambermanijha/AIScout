@@ -22,4 +22,7 @@ export const api = {
   runPipeline: () => request(`/pipeline/run`, { method: "POST" }),
   chat: (message, history) =>
     request(`/chat`, { method: "POST", body: JSON.stringify({ message, history }) }),
+  getLeaderboards: () => request(`/leaderboards`),
+  getEvalMetrics: () => request(`/eval/metrics`),
+  getGraphQuery: (type) => request(`/graph/query?type=${encodeURIComponent(type)}`),
 };

@@ -114,8 +114,8 @@ def test_pipeline_creates_clustered_summarized_events(monkeypatch):
         assert ev.interest_reason == "general AI research"
 
     eval_rows = db.get_eval_metrics()
-    assert len(eval_rows) == len(events)
-    assert all(r["metric"] == "faithfulness" for r in eval_rows)
+    assert len([r for r in eval_rows if r["metric"] == "faithfulness"]) == len(events)
+    assert len([r for r in eval_rows if r["metric"] == "interest_score"]) == len(events)
 
 
 def test_pipeline_survives_one_broken_source(monkeypatch):
@@ -275,3 +275,7 @@ def test_ranker_scores_events_by_interest_profile():
     assert stored_match.interest_score > stored_generic.interest_score
     assert "asr" in stored_match.interest_reason or "speech translation" in stored_match.interest_reason
     assert stored_generic.interest_reason == "general AI research"
+
+    eval_rows = db.get_eval_metrics()
+    interest_rows = [r for r in eval_rows if r["metric"] == "interest_score"]
+    assert len(interest_rows) == 2

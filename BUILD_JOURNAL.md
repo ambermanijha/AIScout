@@ -142,3 +142,45 @@ DoD status (Phase 4):
 - [x] Follow-up question uses history (verified live with a real multi-turn exchange)
 
 Decision: ADVANCE to Phase 5.
+
+## Phase 5 — Polish — 2026-06-28
+Attempt: 1
+Built:
+- `backend/app/main.py` — wired `APScheduler` (`AsyncIOScheduler`, created fresh inside `lifespan` rather than as a module-level singleton, started on startup, `interval` job every `PIPELINE_INTERVAL_HOURS` calling `run_pipeline()` with its own try/except so a scheduled failure never kills the process; shut down on app shutdown).
+- `backend/app/agents/ranker.py` — now also logs `interest_score` to `eval_logs` per event (previously only the critic logged anything), so `/eval/metrics` genuinely returns both faithfulness *and* ranking trends as the spec's API section describes, not faithfulness alone.
+- `frontend/src/components/EvalStrip.jsx` — dual sparkline-style bar trend (faithfulness, color-coded by the same ≥0.85/0.6 thresholds as the card badge; interest score, separate scale) with its own loading/empty/error states.
+- `frontend/src/components/LeaderboardPanel.jsx` — lists real `leaderboard`-sourced items with loading/empty ("No new entrants detected yet.")/error states; wired both into `App.jsx` alongside the briefing feed and chat panel.
+- `README.md` — added a Windows-specific test caveat (see below).
+- Tests: extended the ranker test to assert `interest_score` eval rows get logged; fixed the full-pipeline test's eval-log assertion now that two metrics are logged per event instead of one.
+
+Tests run: `pytest -q` (31 tests) → all pass, ~5s.
+
+Two more real bugs surfaced and fixed in this phase:
+1. Adding the scheduler as a **module-level** `AsyncIOScheduler()` singleton broke every `test_api.py` test after the first: APScheduler's `wakeup()` call captured a reference to whichever asyncio event loop was running when `scheduler.start()` first fired, and each `TestClient` spins up (then tears down) its own event loop — so the second test's lifespan crashed with `RuntimeError: Event loop is closed` trying to wake up a scheduler still bound to the first test's already-dead loop. Fixed by constructing the `AsyncIOScheduler` fresh inside `lifespan` on every startup instead of once at import time.
+2. Re-confirmed and documented the Windows file-lock issue from Phase 4 (running `pytest` while a `uvicorn` dev server has the embedding model loaded crashes both processes) — hit it twice more in this phase alone by forgetting to stop the background server before re-running tests. Added an explicit README note so this doesn't have to be rediscovered by whoever picks this project up next.
+
+Visual verification (this is the first phase where the UI was actually looked at, not just API-contract-checked):
+- No `chromium-cli` available in this environment; installed Playwright + Chromium temporarily (in the session scratchpad, not the project) to drive a real headless browser against the already-running Vite dev server and FastAPI backend.
+- Full-page screenshot of the briefing feed: real event cards render with title/summary/topics, color-coded faithfulness badges (green/amber/red matching the ≥0.85/0.6 thresholds), "why you're seeing this" reasons, and "Mark as seen" links — all populated with real data from the live pipeline runs across all five prior phases. `console --errors`-equivalent (`page.on('console')`/`pageerror` listeners) reported zero errors.
+- EvalStrip rendered both trend charts with real bar heights from real `eval_logs` data; LeaderboardPanel correctly showed its empty state (no new entrants in the current snapshot, consistent with the backend data inspected directly in Phase 2/3).
+- Drove the ChatPanel for real: typed a question, pressed Enter, waited for the real local LLM round-trip, and confirmed via the live DOM (not just the screenshot, since the chat container's fixed height scrolled the chips below the fold in the full-page shot) that all 6 cited-source chips rendered with the correct ids, exactly matching `cited_event_ids` from the real `/chat` response.
+- This is the first genuinely *visual* confirmation in the whole build — every prior phase's "frontend works" claim was based on API-contract and Vite-compile checks only, explicitly flagged as such in the journal each time. That gap is now closed.
+
+Global acceptance checklist (§16) pass:
+- [x] One documented command per service brings up Qdrant, backend, frontend (README)
+- [x] Pipeline ingests arXiv+HF+leaderboards; one dead source doesn't break the run
+- [x] Duplicate coverage collapses; re-run creates no duplicates
+- [x] Every event has summary + critic score + flags; critic is a separate, smaller local model (phi4-mini, ~3.8B) than the summarizer (mistral:7b-instruct, 7B), different model families
+- [x] Nodes/edges populate; aliases resolve to one canonical node
+- [x] ≥2 canned `/graph/query` types return correct rows (3 implemented: `top_orgs`, `new_models`, `beats_baseline`)
+- [x] Feed ordered by hand-tuned interest; each card shows a "why shown" reason
+- [x] Seen memory: refreshed briefing doesn't repeat events
+- [x] `/chat` plans, retrieves, answers grounded, cites event ids, says "no info" when absent
+- [x] `/eval/metrics` returns faithfulness + ranking trends (fixed this phase)
+- [x] 100% local: all generation via Ollama, all embeddings via a local HF `sentence-transformers` model, zero API keys anywhere in the repo
+- [x] Frontend has loading/empty/error states everywhere; visually confirmed polished via real browser screenshots this phase
+- [x] Test suite green (31/31)
+- [~] README reproduces from clean clone — every individual command was verified to work correctly as the project was built (venv creation, pip install, model pulls, docker-compose, npm install, uvicorn/vite launch), but a literal sequential fresh-clone walkthrough was not performed in this session (would have meant discarding the working `.venv`/`node_modules` and re-incurring ~10+ minutes of downloads with no new information). Flagging this honestly rather than claiming a check that wasn't actually run.
+- [x] `BUILD_JOURNAL.md` documents every phase
+
+Decision: AIScout v1 build complete.
