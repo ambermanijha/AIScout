@@ -48,3 +48,36 @@ Environment notes for future phases:
 - Backend venv is built from `C:\Users\amber\miniconda3\envs\ml`'s Python 3.11 interpreter (already has CUDA torch cached) via `python -m venv`, not the Windows Store Python stub (not a real install) and not the base miniconda3 (3.13).
 - `EMBED_DEVICE` is set to `cuda` in `.env.example`, but `pip install -r requirements.txt` resolved plain `torch==2.12.1+cpu` (CPU-only wheel) into `backend/.venv`, not the CUDA build already cached in the `ml` conda env. `torch.cuda.is_available()` is `False` in this venv, confirmed directly. `llm/client.py`'s `get_embed_model` already falls back to CPU automatically if CUDA init fails, so the live run worked, just slower than GPU. To get real GPU-accelerated embeddings, reinstall torch in `backend/.venv` with the CUDA wheel index (`pip install torch --index-url https://download.pytorch.org/whl/cu121` or similar matching the driver's CUDA 13.1).
 - Node.js is installed but not on the default Windows PATH inherited by this Git Bash session; `npm install`/`npm run dev` need `/c/Program Files/nodejs` prepended to `PATH` in this environment.
+- Before the first commit, discovered this project folder was nested inside a pre-existing git repo rooted at the entire home directory (`C:/Users/amber`), pointing at an unrelated remote (`Multimodal_Fine_Tuning`). Per user decision, ran `git init` directly inside the project folder instead — this repo's history starts clean and scoped to AIScout only.
+
+## Phase 2 — Sources + critic — 2026-06-28
+Attempt: 1
+Built:
+- `backend/app/adapters/huggingface.py` — lists newly-created and trending (by `trendingScore`) models and datasets via `huggingface_hub.HfApi`, each of the 4 sub-queries wrapped in its own try/except (fail-soft per query, not just per adapter).
+- `backend/app/adapters/leaderboards.py` — proxies a real "leaderboard" off the HF Hub's `eval-results`-tagged models sorted by `trendingScore` (top 20), diffed against a `run_state` snapshot to emit "`<model>` entered top 20" items only for genuine new entrants (first run establishes the baseline and emits nothing, by design — there's no real "entered" without a prior snapshot to compare against). Whole fetch wrapped in one try/except returning `[]` on any failure, as the spec explicitly allows this adapter to be the flakiest.
+- `backend/app/agents/critic.py` — LLM-as-judge using `CRITIC_MODEL` (phi4-mini) via `chat_json`, persists `faithfulness_score`/`faithfulness_flags` on the event and logs to `eval_logs`.
+- `backend/app/pipeline.py` — added `HuggingFaceAdapter`/`LeaderboardAdapter` to `get_adapters()`, added `run_critic(touched_events)` after the summarizer step.
+- `backend/app/db/sqlite.py` — added `get_items_by_source` for the leaderboard feed.
+- `backend/app/main.py` — added `GET /leaderboards`, `GET /eval/metrics`.
+- Tests: HF adapter (maps models+datasets, fails soft on a forced `HfApi` exception), leaderboard adapter (first call = no baseline = no items; second call with a changed top-list = exactly the new entrant; fails soft on forced exception), critic unit test (score + flags persisted, `eval_logs` row written), pipeline test extended to assert critic scores land on every touched event and `eval_logs` count matches, **explicit fail-soft pipeline test**: a `BrokenAdapter` that raises is mixed in with the working fixture adapter and the pipeline still completes with events created from the working source and `broken` listed in `sources_failed`. API tests for `/eval/metrics` and `/leaderboards`.
+
+Tests run: `pytest -q` (18 tests) → all pass.
+
+Runtime check (real, unstubbed):
+- Verified the real HF Hub API directly with `curl` first (`sort=trendingScore` is the correct param name, not `likes`/`trending`; confirmed `filter=eval-results` returns real tagged models) before writing the adapter, to avoid building against an imagined schema.
+- Found and fixed a real URL-collision bug before it could bite: the leaderboard adapter's items would share the exact HF page URL with the HF adapter's own item for the same model, and the fetcher dedups newly-fetched items by URL within a single run — so one of the two would silently vanish. Fixed by appending a `#leaderboard-...` fragment to leaderboard item URLs.
+- `POST /pipeline/run` against the live stack (real arXiv + real HF Hub + real leaderboard diffing + real `bge-base-en-v1.5` embeddings + real `mistral:7b-instruct` summaries) returned `{"events_created":19,"items_ingested":20,"sources_ok":["arxiv","huggingface","leaderboard"],"sources_failed":[]}` — all three sources genuinely reachable and working.
+- **Critic step initially failed on every single event** with a real Ollama 500: `llama runner process has terminated: missing tensor 'output.weight'`. Diagnosed by hitting `/api/chat` directly for `phi4-mini` — and then for the already-pulled `gemma3:1b`, which failed with the more explicit `this model is not supported by your version of Ollama. You may need to upgrade`. Root cause: the installed Ollama was v0.5.7, too old to load Gemma3/Phi4-family GGUF metadata; only the older-architecture `mistral:7b-instruct` loaded. This is a system-level fix outside the project, so asked the user before acting; they chose to upgrade Ollama. Downloaded the official Windows installer from `ollama.com/download/OllamaSetup.exe` and ran it silently — Ollama is now v0.30.11, and `phi4-mini` loads and returns valid JSON.
+- The 19 events that got `faithfulness_score=0.0` with `"critic error: ..."` flags during the broken-Ollama window were real persisted (honest) failure records, not silently swallowed — re-ran `run_critic` on exactly those events after the Ollama upgrade via a one-off script and all 19 now carry real scores (spread across 0.0–1.0, e.g. one genuinely flagged `"the model has not been released yet."` by the critic — a real independent judgment, not a canned value).
+- Confirmed `GET /eval/metrics` returns the full history (including the honest 0.0 failure entries from before the fix — left in place since they're real logged events, not corrected after the fact). Confirmed `GET /leaderboards` correctly returns `[]` until a real top-20 change is observed (verified the run_state snapshot is real HF data, not stuck).
+- Re-ran the full test suite after all live fixes: still 18/18 green (the Ollama version issue was an environment problem, not a code bug, so no test changes were needed for it).
+
+DoD status (Phase 2):
+- [x] HF + leaderboard adapters added
+- [x] fail-soft proven (unit test with a forced-broken adapter mixed into a real pipeline run; also organically proven live by Phase 1's arXiv redirect failure and this phase's Ollama outage, both of which left `sources_ok`/the rest of the pipeline intact)
+- [x] Critic scores every event on CRITIC_MODEL (verified live, real phi4-mini judgments, not stubbed)
+- [x] faithfulness badge in UI (built in Phase 1's `EventCard.jsx`, thresholds match spec: ≥0.85 green, 0.6–0.85 amber, <0.6 red)
+- [x] eval_logs populated (verified live)
+- [x] `/eval/metrics` returns data (verified live)
+
+Decision: ADVANCE to Phase 3.

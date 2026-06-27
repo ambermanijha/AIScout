@@ -64,6 +64,14 @@ def get_item(item_id: str) -> Item | None:
     return _row_to_item(row) if row else None
 
 
+def get_items_by_source(source: str, limit: int = 20) -> list[Item]:
+    rows = get_conn().execute(
+        "SELECT * FROM items WHERE source = ? ORDER BY published_at DESC LIMIT ?",
+        (source, limit),
+    ).fetchall()
+    return [_row_to_item(r) for r in rows]
+
+
 def get_recent_items(since: datetime) -> list[Item]:
     rows = get_conn().execute(
         "SELECT * FROM items WHERE published_at >= ? ORDER BY published_at DESC",

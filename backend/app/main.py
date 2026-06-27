@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.db import sqlite as db
 from app.llm.client import check_ollama_ready
 from app.pipeline import run_pipeline
-from app.schemas import Event, PipelineRunResult
+from app.schemas import Event, Item, PipelineRunResult
 
 
 @asynccontextmanager
@@ -51,3 +51,13 @@ def mark_seen(event_id: str):
         raise HTTPException(status_code=404, detail="event not found")
     db.mark_event_seen(event_id)
     return {"ok": True}
+
+
+@app.get("/leaderboards", response_model=list[Item])
+def leaderboards(limit: int = 20):
+    return db.get_items_by_source("leaderboard", limit=limit)
+
+
+@app.get("/eval/metrics")
+def eval_metrics():
+    return db.get_eval_metrics()
