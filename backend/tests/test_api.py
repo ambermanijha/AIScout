@@ -48,7 +48,10 @@ def test_briefing_and_event_detail_and_seen(client):
 
     resp = client.get("/events/ev-1")
     assert resp.status_code == 200
-    assert resp.json()["title"] == "Test Event"
+    body = resp.json()
+    assert body["event"]["title"] == "Test Event"
+    assert body["sources"] == []
+    assert body["nodes"] == []
 
     resp = client.get("/events/does-not-exist")
     assert resp.status_code == 404
@@ -69,6 +72,31 @@ def test_eval_metrics_returns_logged_data(client):
     body = resp.json()
     assert len(body) == 2
     assert {r["value"] for r in body} == {0.8, 0.4}
+
+
+def test_graph_query_endpoint(client):
+    from app.schemas import Edge, Node
+
+    now = datetime.now(timezone.utc)
+    model = Node(id=str(uuid.uuid4()), type="model", name="ModelX", canonical_name="ModelX", first_seen=now)
+    org = Node(id=str(uuid.uuid4()), type="org", name="OrgY", canonical_name="OrgY", first_seen=now)
+    db.insert_node(model)
+    db.insert_node(org)
+    db.insert_edge(Edge(
+        id=str(uuid.uuid4()), src_node_id=org.id, dst_node_id=model.id,
+        relation="released_by", event_id="ev-x", created_at=now,
+    ))
+
+    resp = client.get("/graph/query", params={"type": "top_orgs"})
+    assert resp.status_code == 200
+    assert any(r["org"] == "OrgY" for r in resp.json())
+
+    resp = client.get("/graph/query", params={"type": "new_models"})
+    assert resp.status_code == 200
+    assert any(r["name"] == "ModelX" for r in resp.json())
+
+    resp = client.get("/graph/query", params={"type": "not_a_real_type"})
+    assert resp.status_code == 400
 
 
 def test_leaderboards_returns_leaderboard_source_items(client):

@@ -189,6 +189,18 @@ def insert_edge(edge: Edge) -> None:
     conn.commit()
 
 
+def get_nodes_for_event(event_id: str) -> list[Node]:
+    rows = get_conn().execute(
+        """
+        SELECT DISTINCT n.* FROM nodes n
+        JOIN edges e ON n.id = e.src_node_id OR n.id = e.dst_node_id
+        WHERE e.event_id = ?
+        """,
+        (event_id,),
+    ).fetchall()
+    return [_row_to_node(r) for r in rows]
+
+
 def query_graph(kind: str) -> list[dict]:
     conn = get_conn()
     if kind == "top_orgs":

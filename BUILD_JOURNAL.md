@@ -81,3 +81,34 @@ DoD status (Phase 2):
 - [x] `/eval/metrics` returns data (verified live)
 
 Decision: ADVANCE to Phase 3.
+
+## Phase 3 — Knowledge + ranking — 2026-06-28
+Attempt: 1
+Built:
+- `backend/app/agents/extractor.py` — entity/relation extraction via `SUMMARY_MODEL` (`chat_json`), plus a `NodeLinker` that matches new node names against existing nodes by (a) case-insensitive name/canonical-name equality (`db.find_node_by_name`), then (b) embedding similarity ≥0.9 (cosine, computed against an in-run cache of every existing node's embedding so the run doesn't re-embed unchanged nodes per item). Edges store `event_id` for provenance.
+- `backend/app/agents/ranker.py` — pure keyword-weighted scoring against `interest_profile.json`, no LLM. `interest_reason` records the matched keyword(s); unmatched events fall back to `_default` weight with reason `"general AI research"`. Left the spec-mandated `# v2: replace with learned ranker over click logs` seam comment.
+- `backend/app/db/sqlite.py` — added `get_nodes_for_event` (join over edges for a given event) backing the richer event-detail endpoint.
+- `backend/app/schemas.py` — added `EventDetail{event, sources, nodes}`.
+- `backend/app/main.py` — `GET /events/{id}` now returns `EventDetail` (event + its source items + linked nodes) instead of the bare `Event`; added `GET /graph/query?type=top_orgs|new_models|beats_baseline` (3 canned SQL queries, satisfies the "≥2" DoD with one extra).
+- `backend/app/pipeline.py` — added `run_extractor` and `run_ranker` after the critic step.
+- Tests: entity linking collapse via the case-insensitive path (`"GPT-5"` vs `"gpt-5"`) and via the embedding-similarity path (two different surface names, near-identical stubbed embeddings) — both assert exactly one node ends up in the store; edge provenance test confirms `query_graph("beats_baseline")` returns the created edge; ranker test confirms a profile-keyword match outscores a generic event and carries the right reason; updated the full-pipeline test to assert `interest_score`/`interest_reason` land correctly with no profile match; updated `test_api.py` for the new `EventDetail` shape and added a `/graph/query` test covering `top_orgs` + `new_models` + an invalid-type 400.
+
+Tests run: `pytest -q` (23 tests) → all pass. One real test bug caught and fixed along the way: my first `fake_node_embed` test stub returned the *same* vector for every node name, which meant `ModelX` and `BenchY` spuriously linked to the same node in the embedding-similarity branch (cosine = 1.0 ≥ 0.9) — the linker code was correct, the test fixture was wrong. Fixed by giving the stub distinct vectors per name.
+
+Runtime check (real, unstubbed, full local stack — fetch→cluster→summarize→critic→extract→rank, all five agents in one call):
+- `POST /pipeline/run` → `{"events_created":8,"items_ingested":10,"sources_ok":["arxiv","huggingface","leaderboard"],"sources_failed":[]}`.
+- Inspected the real knowledge graph after the run: 29 nodes, 12 distinct relation types (`released_by` dominant at 10, plus `beats_on`-style and others from `mistral:7b-instruct`'s real extractions). Noted a real data-quality limitation, not a code bug: the small local extractor model sometimes promotes incidental tag/metadata tokens (e.g. `"safetensors"`, `"region:us"`) into nodes typed `benchmark`/`model`. Left as-is — the spec scopes the eval honesty layer around faithfulness, not extraction precision, and tightening the extraction prompt is a reasonable v1.1 follow-up rather than a blocking defect.
+- `GET /graph/query?type=top_orgs` and `?type=new_models` both returned real rows from that extraction. `?type=not_a_real_type` correctly 400s.
+- `GET /events/{id}` confirmed returning `sources` (real source `Item`s) and `nodes` (real linked `Node`s, e.g. an org + a model) for a live event.
+- `GET /briefing` confirmed sorted descending by `interest_score` (verified programmatically, not just by eyeballing); every event in this batch landed on the `_default` weight since none of the niche profile keywords (speech translation, indic nlp, asr, tts, agents, llm evaluation, rag) appeared in this particular fetch — expected given real content, and the keyword-match path itself is covered by a direct unit test with controlled input.
+- Re-verified seen-memory end-to-end against the live store: marked the top-ranked real event `/seen`, and the next `GET /briefing` call correctly dropped it and promoted the next-ranked event.
+
+DoD status (Phase 3):
+- [x] Extractor populates nodes/edges (verified live with real data)
+- [x] Entity linking collapses an alias to one node (tested both linking paths directly)
+- [x] ≥2 `/graph/query` types return correct rows (3 implemented, 2 verified live + 1 in tests)
+- [x] Ranker orders `/briefing` (verified live + unit tested)
+- [x] Each card shows a "why you're seeing this" reason (`EventCard.jsx` already renders `interest_reason`, built in Phase 1)
+- [x] Seen memory means a refreshed briefing doesn't repeat events (re-verified live on top of the Phase-1 check)
+
+Decision: ADVANCE to Phase 4.

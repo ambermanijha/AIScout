@@ -64,6 +64,12 @@ class RetrievalPlan(BaseModel):
     semantic_query: str = ""
 
 
+class EventDetail(BaseModel):
+    event: Event
+    sources: list[Item] = Field(default_factory=list)
+    nodes: list[Node] = Field(default_factory=list)
+
+
 class PipelineRunResult(BaseModel):
     events_created: int
     items_ingested: int

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.db import sqlite as db
 from app.llm.client import check_ollama_ready
 from app.pipeline import run_pipeline
-from app.schemas import Event, Item, PipelineRunResult
+from app.schemas import Event, EventDetail, Item, PipelineRunResult
 
 
 @asynccontextmanager
@@ -36,12 +36,14 @@ def briefing(limit: int = 20, topic: str | None = None, min_faithfulness: float 
     return db.get_events(limit=limit, only_unseen=True, topic=topic, min_faithfulness=min_faithfulness)
 
 
-@app.get("/events/{event_id}", response_model=Event)
+@app.get("/events/{event_id}", response_model=EventDetail)
 def get_event(event_id: str):
     event = db.get_event(event_id)
     if event is None:
         raise HTTPException(status_code=404, detail="event not found")
-    return event
+    sources = [it for it in (db.get_item(iid) for iid in event.item_ids) if it is not None]
+    nodes = db.get_nodes_for_event(event_id)
+    return EventDetail(event=event, sources=sources, nodes=nodes)
 
 
 @app.post("/events/{event_id}/seen")
@@ -61,3 +63,13 @@ def leaderboards(limit: int = 20):
 @app.get("/eval/metrics")
 def eval_metrics():
     return db.get_eval_metrics()
+
+
+GRAPH_QUERY_KINDS = {"beats_baseline", "top_orgs", "new_models"}
+
+
+@app.get("/graph/query")
+def graph_query(type: str):
+    if type not in GRAPH_QUERY_KINDS:
+        raise HTTPException(status_code=400, detail=f"unknown query type, must be one of {sorted(GRAPH_QUERY_KINDS)}")
+    return db.query_graph(type)
