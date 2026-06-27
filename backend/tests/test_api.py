@@ -12,6 +12,7 @@ from app.schemas import Event, Item, PipelineRunResult
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(main_mod, "check_ollama_ready", lambda: None)
+    monkeypatch.setattr(main_mod, "embedding_dim", lambda: 4)  # skip a redundant real model call; already warmed in conftest
     with TestClient(main_mod.app) as c:
         yield c
 
@@ -72,6 +73,26 @@ def test_eval_metrics_returns_logged_data(client):
     body = resp.json()
     assert len(body) == 2
     assert {r["value"] for r in body} == {0.8, 0.4}
+
+
+def test_chat_endpoint_says_no_info_on_empty_store(client):
+    resp = client.post("/chat", json={"message": "What's new in speech translation?", "history": []})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "don't have" in body["answer"].lower()
+    assert body["cited_event_ids"] == []
+
+
+def test_chat_endpoint_delegates_to_agentic_rag(client, monkeypatch):
+    from app.schemas import ChatResponse
+
+    fake_response = ChatResponse(answer="GPT-5 beats baseline [ev-1].", cited_event_ids=["ev-1"])
+    monkeypatch.setattr(main_mod, "answer_question", lambda message, history: fake_response)
+
+    resp = client.post("/chat", json={"message": "How does GPT-5 do?", "history": []})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["cited_event_ids"] == ["ev-1"]
 
 
 def test_graph_query_endpoint(client):

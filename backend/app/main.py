@@ -4,15 +4,18 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import sqlite as db
-from app.llm.client import check_ollama_ready
+from app.db import vectors
+from app.llm.client import check_ollama_ready, embedding_dim
 from app.pipeline import run_pipeline
-from app.schemas import Event, EventDetail, Item, PipelineRunResult
+from app.qa.agentic_rag import answer_question
+from app.schemas import ChatRequest, ChatResponse, Event, EventDetail, Item, PipelineRunResult
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.migrate()
     check_ollama_ready()
+    vectors.ensure_collection(embedding_dim())
     yield
 
 
@@ -73,3 +76,8 @@ def graph_query(type: str):
     if type not in GRAPH_QUERY_KINDS:
         raise HTTPException(status_code=400, detail=f"unknown query type, must be one of {sorted(GRAPH_QUERY_KINDS)}")
     return db.query_graph(type)
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat_endpoint(req: ChatRequest):
+    return answer_question(req.message, req.history)

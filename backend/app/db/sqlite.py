@@ -139,6 +139,48 @@ def items_already_in_event(item_ids: list[str]) -> set[str]:
     return seen & set(item_ids)
 
 
+def get_event_for_item(item_id: str) -> Event | None:
+    rows = get_conn().execute("SELECT * FROM events").fetchall()
+    for r in rows:
+        if item_id in json.loads(r["item_ids"] or "[]"):
+            return _row_to_event(r)
+    return None
+
+
+def get_events_by_filters(date_range: tuple[str, str] | None = None,
+                           topics: list[str] | None = None,
+                           entities: list[str] | None = None) -> list[Event]:
+    candidates = get_events(limit=100000)
+
+    if date_range:
+        start, end = date_range
+        candidates = [e for e in candidates if start <= str(e.created_at) <= end]
+
+    if topics:
+        wanted = {t.lower() for t in topics}
+        candidates = [e for e in candidates if wanted & {t.lower() for t in e.topics}]
+
+    if entities:
+        node_ids = set()
+        for name in entities:
+            node = find_node_by_name(name)
+            if node:
+                node_ids.add(node.id)
+        if node_ids:
+            placeholders = ",".join("?" * len(node_ids))
+            rows = get_conn().execute(
+                f"SELECT DISTINCT event_id FROM edges WHERE src_node_id IN ({placeholders}) "
+                f"OR dst_node_id IN ({placeholders})",
+                (*node_ids, *node_ids),
+            ).fetchall()
+            matching_event_ids = {r["event_id"] for r in rows}
+            candidates = [e for e in candidates if e.id in matching_event_ids]
+        else:
+            candidates = []
+
+    return candidates
+
+
 def mark_event_seen(event_id: str) -> None:
     conn = get_conn()
     conn.execute("UPDATE events SET shown = 1 WHERE id = ?", (event_id,))

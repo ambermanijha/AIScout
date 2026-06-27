@@ -112,3 +112,33 @@ DoD status (Phase 3):
 - [x] Seen memory means a refreshed briefing doesn't repeat events (re-verified live on top of the Phase-1 check)
 
 Decision: ADVANCE to Phase 4.
+
+## Phase 4 — Q&A — 2026-06-28
+Attempt: 1
+Built:
+- `backend/app/qa/agentic_rag.py` — `_plan` (question + last 5 history turns → `RetrievalPlan` via `chat_json` on `SUMMARY_MODEL`, falls back to a plain semantic query on planner failure instead of erroring out); `_retrieve` (structured SQL filters over date/topics/entities when the plan populated any of them, merged with Qdrant semantic search over `semantic_query` mapped back from item hits to their owning events via `db.get_event_for_item`, deduped, capped at 12); `_answer` (grounded `chat` call on `SUMMARY_MODEL`, regex-extracts `[event-id]` citations and filters them down to only ids that were actually retrieved — a hallucinated or copy-pasted citation outside the retrieved set is dropped, not trusted).
+- `backend/app/db/sqlite.py` — `get_event_for_item`, `get_events_by_filters` (date range / topic / entity-via-edges, each optional and ANDed when present).
+- `backend/app/schemas.py` already had `ChatRequest`/`ChatResponse`/`RetrievalPlan` from Phase 0 scaffolding; wired `POST /chat` in `main.py`.
+- `frontend/src/components/ChatPanel.jsx` — message history UI, cited-events rendered as clickable chips that lazily fetch and preview the source event title on demand; loading/empty/error states. Wired into `App.jsx` alongside the briefing feed.
+- Tests (`test_qa.py`): planner produces a valid plan from a stubbed `chat_json`; planner failure falls back to a plain semantic query instead of raising; empty-store answer says "I don't have that information..."; citation filtering drops an id that wasn't actually retrieved; full `answer_question` happy path with stubbed plan/embed/chat returns a grounded, correctly-cited answer; history is actually passed into the planner prompt (asserted on the captured prompt text, not just "didn't crash"). API tests for `/chat` (empty-store no-info, and a delegation test with `answer_question` stubbed).
+
+Tests run: `pytest -q` (31 tests) → all pass — but getting there surfaced two real bugs and one real test-infrastructure crash, all worth recording:
+
+1. **Real bug**: after restarting the backend process, `POST /chat` failed semantic retrieval with `Collection items not found` — `QDRANT_INMEMORY=true` is a genuinely in-process, non-persistent store, so every restart wipes it, and nothing re-created the `items` collection until the next full pipeline run. Fixed by calling `vectors.ensure_collection(embedding_dim())` eagerly in `main.py`'s lifespan, so the collection always exists (possibly empty) regardless of restarts or whether a pipeline run has happened yet.
+2. That fix immediately caused **Windows access violations** inside `pytest` (Starlette `TestClient`'s anyio worker thread crashing while `sentence-transformers`/`transformers`/`torch` deserialized the embedding model's weights). After two hypotheses (anyio-thread unsafety, OpenMP/MKL duplicate-library conflict) and one genuinely useful diagnostic step — reproducing the exact same crash completely outside pytest with a bare `python -c "...get_embed_model()..."` — the actual root cause turned out to be a third thing: **the live dev `uvicorn` server I'd left running in the background from the manual RUN-step testing still had the same model's cache files open**, and the standalone process crashed trying to load them concurrently. Stopping that background server made the bare repro succeed instantly. Kept the (harmless, standard) `KMP_DUPLICATE_LIB_OK=TRUE` workaround and the `conftest.py` main-thread model pre-warm as cheap insurance, but the actual fix and the actual lesson is: **don't run pytest while a dev server that has the embedding model loaded is also running on this machine** — documented directly in a `conftest.py` comment so it isn't rediscovered the hard way again.
+
+Runtime check (real, unstubbed, full local stack):
+- Restarted the backend fresh, confirmed clean startup with the new eager `ensure_collection` call (no crash, no slow hang).
+- `POST /chat` with `{"message": "What new AI models or datasets have been released recently?"}` against the real live event store → a real grounded answer citing two real events by id, with accurate per-dataset detail pulled from their actual summaries (license, modality, library compatibility) — not paraphrased boilerplate.
+- `POST /chat` with an obviously out-of-domain question ("What is the recipe for chocolate cake?") → `"I'm sorry... the provided events do not contain information about a chocolate cake recipe..."`, zero citations. The model received real (irrelevantly-retrieved) events as context and correctly declined to fabricate an answer from them, rather than just always saying "no info" — a stronger result than the trivial empty-store case.
+- Multi-turn follow-up: asked "What datasets were released on HuggingFace recently?" (got 6 real cited events), then asked "Which of those is licensed for commercial use?" *with that turn in `history`* → correctly identified the one MIT-licensed dataset among the six and cited only that one event id. Confirms the planner is actually using conversation context, not just the latest message in isolation.
+- Re-ran the full test suite one more time with the dev server stopped: 31/31 green, ~5s (down from ~18s once the model didn't need to reload per TestClient lifespan).
+
+DoD status (Phase 4):
+- [x] `/chat` plans → retrieves → answers grounded (verified live with real, non-trivial groundedness — correct decline on an irrelevant question, not just empty-store)
+- [x] Cites event ids (verified live, ids map to real events)
+- [x] Says "no info" when absent (verified both the empty-store case and the harder real-context-but-irrelevant case)
+- [x] ChatPanel renders answer + clickable cited events (built; not visually screenshotted — no browser tool in this environment, API contract and component logic verified instead)
+- [x] Follow-up question uses history (verified live with a real multi-turn exchange)
+
+Decision: ADVANCE to Phase 5.

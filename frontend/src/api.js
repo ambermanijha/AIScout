@@ -20,4 +20,6 @@ export const api = {
   getEvent: (id) => request(`/events/${id}`),
   markSeen: (id) => request(`/events/${id}/seen`, { method: "POST" }),
   runPipeline: () => request(`/pipeline/run`, { method: "POST" }),
+  chat: (message, history) =>
+    request(`/chat`, { method: "POST", body: JSON.stringify({ message, history }) }),
 };
