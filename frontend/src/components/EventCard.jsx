@@ -1,39 +1,48 @@
 function faithfulnessBadge(score) {
   if (score === null || score === undefined) return null;
-  let color = "bg-red-100 text-red-700";
-  if (score >= 0.85) color = "bg-green-100 text-green-700";
-  else if (score >= 0.6) color = "bg-amber-100 text-amber-700";
+  let classes = "bg-neon-red/10 text-neon-red border-neon-red/30 shadow-glow-red";
+  if (score >= 0.85) classes = "bg-neon-green/10 text-neon-green border-neon-green/30 shadow-glow-green";
+  else if (score >= 0.6) classes = "bg-neon-amber/10 text-neon-amber border-neon-amber/30 shadow-glow-amber";
   return (
-    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${color}`}>
-      faithfulness {Math.round(score * 100)}%
+    <span className={`whitespace-nowrap text-[11px] font-mono px-2 py-1 rounded-full border ${classes}`}>
+      {Math.round(score * 100)}% faithful
     </span>
   );
 }
 
 export default function EventCard({ event, onSeen }) {
   return (
-    <div className="border border-gray-200 rounded-lg p-4 shadow-sm bg-white">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold text-gray-900">{event.title}</h3>
+    <div className="glass rounded-xl p-4 sm:p-5 shadow-card hover:border-neon-cyan/30 hover:shadow-glow transition-all duration-300 group">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="font-display font-semibold text-slate-100 leading-snug group-hover:text-neon-cyan transition-colors">
+          {event.title}
+        </h3>
         {faithfulnessBadge(event.faithfulness_score)}
       </div>
-      <p className="text-sm text-gray-600 mt-2">{event.summary}</p>
-      <div className="flex flex-wrap gap-1 mt-3">
+      <p className="text-sm text-slate-400 mt-2 leading-relaxed">{event.summary}</p>
+      <div className="flex flex-wrap gap-1.5 mt-3">
         {event.topics?.map((t) => (
-          <span key={t} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+          <span
+            key={t}
+            className="text-[11px] font-mono uppercase tracking-wide bg-white/5 text-neon-cyan/80 border border-white/10 px-2 py-0.5 rounded"
+          >
             {t}
           </span>
         ))}
       </div>
-      {event.interest_reason && (
-        <p className="text-xs text-gray-400 mt-2">why you're seeing this: {event.interest_reason}</p>
-      )}
-      <button
-        onClick={() => onSeen(event.id)}
-        className="mt-3 text-xs text-blue-600 hover:underline"
-      >
-        Mark as seen
-      </button>
+      <div className="flex items-center justify-between mt-3 pt-3 border-t border-white/5">
+        {event.interest_reason && (
+          <p className="text-[11px] text-slate-500 font-mono">
+            <span className="text-neon-purple">$</span> why_shown: {event.interest_reason}
+          </p>
+        )}
+        <button
+          onClick={() => onSeen(event.id)}
+          className="text-[11px] font-mono text-slate-400 hover:text-neon-cyan transition-colors whitespace-nowrap"
+        >
+          mark seen →
+        </button>
+      </div>
     </div>
   );
 }

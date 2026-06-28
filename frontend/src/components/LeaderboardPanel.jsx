@@ -13,34 +13,45 @@ export default function LeaderboardPanel() {
   }, []);
 
   if (error) {
-    return <div className="text-xs text-red-600">Failed to load leaderboard movers: {error}</div>;
+    return (
+      <div className="glass rounded-xl p-4 text-xs text-neon-red font-mono">
+        Failed to load leaderboard movers: {error}
+      </div>
+    );
   }
 
   if (items === null) {
-    return <div className="text-xs text-gray-400">Loading leaderboard movers...</div>;
-  }
-
-  if (items.length === 0) {
     return (
-      <div className="border border-gray-200 rounded-lg bg-white p-4">
-        <h2 className="font-semibold text-gray-900 text-sm mb-1">Leaderboard movers</h2>
-        <p className="text-xs text-gray-400">No new entrants detected yet.</p>
+      <div className="glass rounded-xl p-4 text-xs text-slate-500 font-mono animate-pulse">
+        Loading leaderboard movers...
       </div>
     );
   }
 
   return (
-    <div className="border border-gray-200 rounded-lg bg-white p-4">
-      <h2 className="font-semibold text-gray-900 text-sm mb-2">Leaderboard movers</h2>
-      <ul className="flex flex-col gap-1">
-        {items.map((item) => (
-          <li key={item.id} className="text-xs text-gray-600">
-            <a href={item.url} target="_blank" rel="noreferrer" className="hover:underline">
-              {item.title}
-            </a>
-          </li>
-        ))}
-      </ul>
+    <div className="glass rounded-xl p-4 sm:p-5 shadow-card">
+      <h2 className="font-display text-sm font-semibold tracking-widest text-slate-400 uppercase mb-3">
+        Leaderboard Movers
+      </h2>
+      {items.length === 0 ? (
+        <p className="text-xs text-slate-500 font-mono">No new entrants detected yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((item) => (
+            <li key={item.id}>
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs text-slate-300 hover:text-neon-cyan transition-colors flex items-center gap-1.5"
+              >
+                <span className="text-neon-purple">↗</span>
+                {item.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

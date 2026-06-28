@@ -1,3 +1,58 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+html {
+  background-color: #05060f;
+}
+
+body {
+  @apply bg-space-950 text-slate-200 font-sans antialiased;
+  min-height: 100vh;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(34, 211, 238, 0.16), transparent 45%),
+    radial-gradient(circle at 85% 0%, rgba(168, 85, 247, 0.16), transparent 45%),
+    radial-gradient(circle at 50% 100%, rgba(244, 114, 182, 0.08), transparent 50%);
+  background-attachment: fixed;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
+}
+
+.glass {
+  background: rgba(17, 23, 46, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  backdrop-filter: blur(14px);
+}
+
+.glass-strong {
+  background: rgba(13, 18, 38, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  backdrop-filter: blur(18px);
+}
+
+.grid-overlay {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.text-gradient {
+  background: linear-gradient(90deg, #22d3ee, #a855f7, #f472b6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
