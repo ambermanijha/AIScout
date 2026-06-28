@@ -53,7 +53,8 @@ def pipeline_run():
 
 @app.get("/briefing", response_model=list[Event])
 def briefing(limit: int = 20, topic: str | None = None, min_faithfulness: float | None = None):
-    return db.get_events(limit=limit, only_unseen=True, topic=topic, min_faithfulness=min_faithfulness)
+    events = db.get_events(limit=limit, only_unseen=True, topic=topic, min_faithfulness=min_faithfulness)
+    return [db.with_source_info(e) for e in events]
 
 
 @app.get("/events/{event_id}", response_model=EventDetail)
@@ -61,6 +62,7 @@ def get_event(event_id: str):
     event = db.get_event(event_id)
     if event is None:
         raise HTTPException(status_code=404, detail="event not found")
+    event = db.with_source_info(event)
     sources = [it for it in (db.get_item(iid) for iid in event.item_ids) if it is not None]
     nodes = db.get_nodes_for_event(event_id)
     return EventDetail(event=event, sources=sources, nodes=nodes)

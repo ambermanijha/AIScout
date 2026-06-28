@@ -28,6 +28,8 @@ class Event(BaseModel):
     item_ids: list[str] = Field(default_factory=list)
     created_at: datetime
     shown: bool = False
+    source_url: Optional[str] = None
+    published_at: Optional[datetime] = None
 
 
 class Node(BaseModel):

@@ -114,6 +114,22 @@ def get_event(event_id: str) -> Event | None:
     return _row_to_event(row) if row else None
 
 
+def get_primary_source_item(event: Event) -> Item | None:
+    items = [get_item(iid) for iid in event.item_ids]
+    items = [it for it in items if it is not None]
+    if not items:
+        return None
+    return min(items, key=lambda it: it.published_at)
+
+
+def with_source_info(event: Event) -> Event:
+    primary = get_primary_source_item(event)
+    if primary is not None:
+        event.source_url = primary.url
+        event.published_at = primary.published_at
+    return event
+
+
 def get_events(limit: int = 50, only_unseen: bool = False, topic: str | None = None,
                min_faithfulness: float | None = None) -> list[Event]:
     q = "SELECT * FROM events WHERE 1=1"

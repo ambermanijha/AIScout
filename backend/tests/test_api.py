@@ -64,6 +64,31 @@ def test_briefing_and_event_detail_and_seen(client):
     assert resp.json() == []
 
 
+def test_briefing_includes_source_url_and_published_at(client):
+    from app.schemas import Item
+
+    published = datetime(2026, 6, 20, 9, 30, tzinfo=timezone.utc)
+    item = Item(
+        id="it-2", source="arxiv", title="Source Paper", body="body",
+        url="https://arxiv.org/abs/9999.99999", published_at=published,
+    )
+    db.upsert_item(item)
+    event = Event(
+        id="ev-2", title="Event With Source", summary="summary", summary_model="test-model",
+        item_ids=["it-2"], created_at=datetime.now(timezone.utc),
+    )
+    db.insert_event(event)
+
+    resp = client.get("/briefing")
+    assert resp.status_code == 200
+    body = next(e for e in resp.json() if e["id"] == "ev-2")
+    assert body["source_url"] == "https://arxiv.org/abs/9999.99999"
+    assert body["published_at"].startswith("2026-06-20")
+
+    resp = client.get("/events/ev-2")
+    assert resp.json()["event"]["source_url"] == "https://arxiv.org/abs/9999.99999"
+
+
 def test_eval_metrics_returns_logged_data(client):
     db.log_eval(str(uuid.uuid4()), "ev-1", "faithfulness", 0.8)
     db.log_eval(str(uuid.uuid4()), "ev-2", "faithfulness", 0.4)
